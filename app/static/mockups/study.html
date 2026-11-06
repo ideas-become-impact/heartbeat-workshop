@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" data-style="field-notes">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Heartbeat Lab · design study</title>
+  <link rel="stylesheet" href="studies.css">
+  <script src="study.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workshop">Skip to workshop</a>
+  <div class="preview-bar">
+    <a href="index.html">← All three directions</a>
+    <span id="study-name">01 / Field notes</span>
+    <span>Design preview · illustrative data</span>
+  </div>
+  <div class="sheet">
+    <header class="masthead">
+      <a class="wordmark" href="index.html">Heartbeat Lab<span class="wordmark-period">.</span></a>
+      <span class="edition">A machine learning workshop</span>
+      <a class="help-link" href="#lesson-notes">Lesson notes ↗</a>
+    </header>
+    <main id="workshop" class="workshop">
+      <div class="introduction">
+        <p class="index-label">Experiment 01 / Heart rate</p>
+        <h1>Resting<br class="studio-break"> or<br class="studio-break"> exercising?</h1>
+        <p class="intro-copy">Record your heart rate in both conditions.<br> Then test a small model on a new trial.</p>
+      </div>
+      <nav class="steps" aria-label="Workshop stages">
+        <button type="button" data-stage="collect" aria-current="step"><span>01</span> Collect</button>
+        <button type="button" data-stage="compare"><span>02</span> Compare</button>
+        <button type="button" data-stage="test"><span>03</span> Test</button>
+      </nav>
+      <section class="workspace" aria-label="Experiment workspace">
+        <div class="source-row"><span><span class="status-dot" aria-hidden="true"></span> Sample heart rate</span><span>Armband view <span class="source-note">/ BPM</span></span></div>
+        <section class="monitor" aria-labelledby="signal-title">
+          <div class="signal-heading"><h2 id="signal-title">Heart rate</h2><span>Last 20 seconds</span></div>
+          <div class="signal-body">
+            <div class="readout"><div><strong id="bpm">72</strong><span class="unit">bpm</span></div><p id="signal-condition">Resting example</p></div>
+            <figure class="plot">
+              <svg id="chart" viewBox="0 0 680 204" role="img" aria-labelledby="chart-title chart-description">
+                <title id="chart-title">Example heart rate over 20 seconds</title>
+                <desc id="chart-description">Illustrative resting heart rate near 72 beats per minute. This is a heart-rate trend, not an ECG or raw pulse waveform.</desc>
+                <g class="grid-lines"><path d="M36 24H664 M36 68H664 M36 112H664 M36 156H664"/></g>
+                <g class="tick-labels"><text x="0" y="28">150</text><text x="0" y="72">120</text><text x="8" y="116">90</text><text x="8" y="160">60</text><text x="36" y="194">−20 s</text><text x="340" y="194">−10 s</text><text x="640" y="194">now</text></g>
+                <path id="chart-line" d="M36 138 L664 138"/>
+                <circle id="chart-end" cx="664" cy="138" r="3.5"/>
+              </svg>
+              <figcaption>Reported heart rate · example values</figcaption>
+            </figure>
+          </div>
+          <div class="signal-bottom"><span>View a condition</span><div class="condition-switch" role="group" aria-label="Example condition"><button type="button" data-condition="rest" aria-pressed="true">Resting</button><button type="button" data-condition="exercise" aria-pressed="false">Exercising</button></div></div>
+        </section>
+        <section id="collect-panel" class="stage-panel collection" aria-labelledby="collect-title">
+          <div class="section-title"><h2 id="collect-title">Collect your trials</h2><span>22 seconds each</span></div>
+          <p class="section-copy">Repeat each condition three times. Let your heart rate settle between bouts.</p>
+          <div class="trial-row"><span class="trial-letter">A</span><div class="trial-description"><h3>Resting</h3><p>Stand comfortably. Wait for your usual resting rate.</p></div><span id="rest-count" class="trial-count">2 / 3</span><button type="button" class="record-button" data-record="rest">Record rest <span aria-hidden="true">↗</span></button></div>
+          <div class="trial-row"><span class="trial-letter">B</span><div class="trial-description"><h3>During exercise</h3><p>Start moving first. Keep going throughout the trial.</p></div><span id="exercise-count" class="trial-count">2 / 3</span><button type="button" class="record-button" data-record="exercise">Record exercise <span aria-hidden="true">↗</span></button></div>
+          <div class="recording-status"><span id="record-status" role="status">4 example trials ready.</span><progress id="record-progress" max="100" value="0" aria-label="Simulated recording progress" hidden></progress></div>
+          <div class="next-row"><span>Next: compare three models</span><button type="button" class="primary-button" data-go="compare">Preview comparison <span aria-hidden="true">→</span></button></div>
+        </section>
+        <section id="compare-panel" class="stage-panel comparison" aria-labelledby="compare-title" hidden>
+          <div class="section-title"><h2 id="compare-title">Compare three models</h2><span>Illustrative results</span></div>
+          <p class="section-copy">Keep whole trials aside for testing. Does a neural network improve on a simple heart-rate threshold?</p>
+          <table><caption>Predictions for two example test windows</caption><thead><tr><th scope="col">Model</th><th scope="col">Resting trial</th><th scope="col">Exercise trial</th></tr></thead><tbody><tr><th scope="row">Heart-rate threshold</th><td>Resting</td><td>Exercising</td></tr><tr><th scope="row">Logistic regression</th><td>Resting</td><td>Exercising</td></tr><tr><th scope="row">Neural network</th><td>Resting</td><td>Exercising</td></tr></tbody></table>
+          <p class="result-note">These results are placeholders for the layout. No model runs in this design preview.</p>
+          <div class="next-row"><button type="button" class="text-button" data-go="collect">← Collect</button><button type="button" class="primary-button" data-go="test">Try a new window <span aria-hidden="true">→</span></button></div>
+        </section>
+        <section id="test-panel" class="stage-panel testing" aria-labelledby="test-title" hidden>
+          <div class="section-title"><h2 id="test-title">Try a new window</h2><span>10-second window</span></div>
+          <p class="section-copy">Switch the example condition above to see how a prediction would appear.</p>
+          <div class="prediction"><span>Example prediction</span><strong id="prediction">Resting</strong></div>
+          <p class="result-note">After exercise, your heart rate takes time to settle. A prediction may still resemble exercise even after you stop moving.</p>
+          <div class="next-row"><button type="button" class="text-button" data-go="compare">← Compare models</button><button type="button" class="text-button" id="reset-preview">Reset preview ↺</button></div>
+        </section>
+      </section>
+      <aside id="lesson-notes" class="lesson-notes">
+        <span class="note-index">A note before you start</span>
+        <p>Measure while you’re moving.</p>
+        <div class="note-body">Ask a partner to start the exercise trial. Keep doing the same activity until the recording ends.</div>
+        <details><summary>Fit &amp; setup</summary><p>Wear the armband snugly against your upper arm, following its instructions. The workshop app connects over Bluetooth; no Arduino is needed.</p><p>This preview uses made-up readings. Its recording buttons simulate a 22-second trial in 2 seconds.</p></details>
+      </aside>
+    </main>
+    <footer class="study-footer"><span>Heartbeat Lab / Resting &amp; exercising</span><a href="/">Open the working app ↗</a></footer>
+  </div>
+</body>
+</html>

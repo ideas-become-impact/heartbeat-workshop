@@ -1,0 +1,116 @@
+from dataclasses import replace
+import threading
+import time
+
+import pytest
+
+from heartbeat.session import Workshop
+from heartbeat.sources import DEMO_PATH, Frame, ReplaySource, read_recording
+
+
+def wait_for(predicate, timeout=5):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(.01)
+    raise AssertionError("Timed out waiting for worker")
+
+
+def test_worker_collects_without_browser_and_exports_replayable_data(tmp_path):
+    station = Workshop(tmp_path)
+    try:
+        station.connect(lambda: ReplaySource(DEMO_PATH, speed=20), "ppg", "test", True)
+        wait_for(lambda: len(station.frames) >= 520)
+        with station.lock:
+            assert station.quality["valid"]
+        station.start_recording(0)
+        wait_for(lambda: len(station.records) == 1)
+        station.disconnect()
+        assert len(station.records[0]["features"]) == 2
+        metadata, rows = read_recording(station.log_path)
+        assert metadata["synthetic"]
+        assert len(rows) > 1500
+        assert len({f.seq for f, _ in rows}) == len(rows)
+        assert all(b.t > a.t for (a, _), (b, _) in zip(rows, rows[1:]))
+        recorded = [r for _, r in rows if r["eligible"]]
+        assert all(r["label"] == 0 for r in recorded)
+        assert station.snapshot()["prediction"] is None
+        # A subsequent connection extends the export clock instead of rewinding it.
+        station.connect(lambda: ReplaySource(DEMO_PATH, speed=20), "ppg", "test", True)
+        wait_for(lambda: station.last_t > rows[-1][0].t + .1)
+        station.disconnect()
+        ReplaySource(station.log_path).close()
+    finally:
+        station.close()
+
+
+def test_recording_counts_complete_windows_without_aliasing(tmp_path):
+    station = Workshop(tmp_path)
+    station.kind = "ppg"
+    station.state = "ready"
+    _, rows = read_recording(DEMO_PATH)
+    try:
+        with station.lock:
+            for f, _ in rows[:510]:
+                station._ingest(f)
+        station.start_recording(0)
+        with pytest.raises(ValueError):
+            station.start_recording(1)
+        with station.lock:
+            for f, _ in rows[510:1616]:
+                station._ingest(f)
+        assert station.active is None
+        assert len(station.records) == 1
+        assert len(station.records[0]["features"]) == 2
+        assert station.records[0]["samples"] > 1000
+        assert len({id(f) for f in station.frames}) == len(station.frames)
+    finally:
+        station.close()
+
+
+def test_reset_cancels_publication_of_inflight_training(tmp_path, monkeypatch):
+    station = Workshop(tmp_path)
+    entered, release = threading.Event(), threading.Event()
+    from heartbeat import session
+    original = session.fit_experiment
+    def delayed(*args):
+        entered.set()
+        release.wait(3)
+        return original(*args)
+    monkeypatch.setattr(session, "fit_experiment", delayed)
+    try:
+        station.load_demo()
+        station.train()
+        assert entered.wait(2)
+        station.reset()
+        release.set()
+        station.executor.shutdown(wait=True)
+        assert station.model is None
+        assert not station.records
+    finally:
+        release.set()
+        station.close()
+
+
+def test_stale_signal_cannot_predict_and_source_errors_close(tmp_path):
+    class BrokenSource:
+        kind, speed = "ppg", 1
+        closed = False
+        def read(self, timeout):
+            raise OSError("Unplugged")
+        def close(self):
+            self.closed = True
+    source = BrokenSource()
+    station = Workshop(tmp_path)
+    try:
+        station.connect(lambda: source, "ppg", "test")
+        wait_for(lambda: station.state == "disconnected")
+        assert source.closed
+        state = station.snapshot()
+        assert state["stale"] and state["prediction"] is None
+        assert "Unplugged" in state["error"]
+        with pytest.raises(ValueError):
+            station.start_recording(0)
+    finally:
+        station.close()

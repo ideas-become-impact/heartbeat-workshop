@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" data-style="instrument-v2">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Heartbeat Lab · Instrument 02</title>
+  <link rel="stylesheet" href="instrument.css">
+  <script src="study.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workshop">Skip to workshop</a>
+  <div class="preview-bar"><a href="study.html?style=instrument">← First version</a><span id="study-name">Instrument / 02</span><span>Design preview · made-up readings</span></div>
+  <div class="shell">
+    <header class="masthead">
+      <a class="wordmark" href="index.html"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M0 6H8V30H0Z M14 0H22V36H14Z M28 6H36V30H28Z"/></svg><span>Heartbeat Lab</span></a>
+      <span class="edition">A machine learning workshop</span>
+      <a href="#lesson-notes" class="notes-link">How it works <span aria-hidden="true">↗</span></a>
+    </header>
+    <main id="workshop">
+      <div class="heading-row"><div><p class="eyebrow">Experiment 1</p><h1>Resting or exercising?</h1></div><p class="intro-copy">Record your heart rate.<br> Teach a model to spot the difference.</p></div>
+      <nav class="steps" aria-label="Workshop stages">
+        <button type="button" data-stage="collect" aria-current="step"><span>01</span> Collect <span class="step-arrow" aria-hidden="true">↗</span></button>
+        <button type="button" data-stage="compare"><span>02</span> Compare <span class="step-arrow" aria-hidden="true">↗</span></button>
+        <button type="button" data-stage="test"><span>03</span> Test <span class="step-arrow" aria-hidden="true">↗</span></button>
+      </nav>
+      <div class="console">
+        <section class="monitor" aria-labelledby="signal-title">
+          <div class="display-top"><h2 id="signal-title"><span class="signal-dot" aria-hidden="true"></span>Heart rate</h2><span>Example data</span></div>
+          <div class="readout">
+            <div class="reading"><strong id="bpm">73</strong><span class="unit">BPM</span></div>
+            <div class="signal-meta"><p id="signal-condition">Resting example</p><div class="level-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+          </div>
+          <p class="unit-explanation">BPM means beats per minute.</p>
+          <figure class="plot">
+            <svg id="chart" viewBox="0 0 680 204" role="img" aria-labelledby="chart-title chart-description">
+              <title id="chart-title">Example heart rate over 20 seconds</title>
+              <desc id="chart-description">Illustrative resting heart rate near 73 beats per minute. This is a heart-rate trend, not an ECG or raw pulse waveform.</desc>
+              <g class="grid-lines"><path d="M36 24H664 M36 68H664 M36 112H664 M36 156H664 M36 24V156 M193 24V156 M350 24V156 M507 24V156 M664 24V156"/></g>
+              <g class="tick-labels"><text x="28" y="28" text-anchor="end">150</text><text x="28" y="72" text-anchor="end">120</text><text x="28" y="116" text-anchor="end">90</text><text x="28" y="160" text-anchor="end">60</text><text x="36" y="194">20s ago</text><text x="350" y="194" text-anchor="middle">10s ago</text><text x="664" y="194" text-anchor="end">Now</text></g>
+              <path id="chart-line" d="M36 138 L664 138"/>
+              <circle id="chart-end" cx="664" cy="138" r="4"/>
+            </svg>
+            <figcaption>Your heart rate over 20 seconds</figcaption>
+          </figure>
+          <div class="signal-bottom"><span>Choose an example</span><div class="condition-switch" role="group" aria-label="Example condition"><button type="button" data-condition="rest" aria-pressed="true">Resting</button><button type="button" data-condition="exercise" aria-pressed="false">Exercising</button></div></div>
+          <div class="display-foot"><span>Sensor: Bluetooth armband</span></div>
+        </section>
+        <div class="control-tray">
+          <section id="collect-panel" class="stage-panel" aria-labelledby="collect-title">
+            <div class="section-title"><h2 id="collect-title">Make your recordings</h2><span>22 seconds each</span></div>
+            <p class="section-copy">Record each activity three times. These recordings teach your model what to look for.</p>
+            <div class="trial-row">
+              <div class="trial-top"><span class="trial-letter">A</span><span class="trial-ticks" data-trial-ticks="rest" aria-hidden="true"><i></i><i></i><i></i></span><span id="rest-count" class="trial-count">2 / 3</span></div>
+              <h3>Resting</h3><p>Stand still. Wait until your heart rate returns to its usual resting level.</p>
+              <button type="button" class="record-button" data-record="rest">Record rest <span aria-hidden="true">↗</span></button>
+            </div>
+            <div class="trial-row">
+              <div class="trial-top"><span class="trial-letter">B</span><span class="trial-ticks" data-trial-ticks="exercise" aria-hidden="true"><i></i><i></i><i></i></span><span id="exercise-count" class="trial-count">2 / 3</span></div>
+              <h3>During exercise</h3><p>Start moving before you record. Keep going until the recording ends.</p>
+              <button type="button" class="record-button" data-record="exercise">Record exercise <span aria-hidden="true">↗</span></button>
+            </div>
+            <div class="recording-status"><span id="record-status" role="status">4 example recordings ready.</span><progress id="record-progress" max="100" value="0" aria-label="Simulated recording progress" hidden></progress></div>
+            <button type="button" class="primary-button" data-go="compare">Preview comparison <span aria-hidden="true">→</span></button>
+          </section>
+          <section id="compare-panel" class="stage-panel" aria-labelledby="compare-title" hidden>
+            <div class="section-title"><h2 id="compare-title">Compare models</h2><span>Step 2</span></div>
+            <p class="section-copy">A model learns patterns from your recordings. Save some recordings just for testing. Can the model label ones it has never seen?</p>
+            <table><caption>Example results for two test recordings</caption><thead><tr><th scope="col">Model</th><th scope="col">At rest</th><th scope="col">Exercising</th></tr></thead><tbody><tr><th scope="row">Heart-rate cutoff</th><td>Resting</td><td>Exercising</td></tr><tr><th scope="row">Logistic regression</th><td>Resting</td><td>Exercising</td></tr><tr><th scope="row">Neural network</th><td>Resting</td><td>Exercising</td></tr></tbody></table>
+            <details class="model-notes"><summary>What are these models?</summary><p>A <strong>heart-rate cutoff</strong> separates lower and higher heart rates using one number.</p><p><strong>Logistic regression</strong> and a <strong>neural network</strong> learn from several measurements, such as your average heart rate and how it changes.</p></details>
+            <p class="result-note">These results are made up to show the page design. No model runs in this preview.</p>
+            <button type="button" class="primary-button" data-go="test">Try a new recording <span aria-hidden="true">→</span></button>
+            <button type="button" class="text-button" data-go="collect">← Back to recordings</button>
+          </section>
+          <section id="test-panel" class="stage-panel" aria-labelledby="test-title" hidden>
+            <div class="section-title"><h2 id="test-title">Try a new recording</h2><span>Step 3</span></div>
+            <p class="section-copy">Choose “Resting” or “Exercising” on the display to see an example prediction.</p>
+            <div class="prediction"><span>The model predicts</span><strong id="prediction">Resting</strong><span>Based on the last 10 seconds</span></div>
+            <p class="result-note">Heart rate takes time to settle after exercise. The model may still predict exercise after you stop.</p>
+            <button type="button" class="primary-button" id="reset-preview">Reset preview <span aria-hidden="true">↺</span></button>
+            <button type="button" class="text-button" data-go="compare">← Compare models</button>
+          </section>
+        </div>
+      </div>
+      <aside id="lesson-notes" class="lesson-notes"><span class="note-number" aria-hidden="true">↳</span><div><h2>Work with a partner.</h2><p>Ask your partner to start the recording while you exercise. Use the same activity for each recording.</p></div><details><summary>Fit &amp; setup</summary><p>Wear the armband snugly against your upper arm, following its instructions. The workshop app connects over Bluetooth; no Arduino is needed.</p><p>These buttons show a pretend 22-second recording in just 2 seconds. This preview does not connect to a sensor.</p></details></aside>
+    </main>
+    <footer><span>Heartbeat Lab · Workshop 1</span><a href="/">Open the working app ↗</a></footer>
+  </div>
+</body>
+</html>

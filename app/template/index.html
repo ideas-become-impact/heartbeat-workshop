@@ -1,42 +1,59 @@
-<!DOCTYPE html>
-<html>
-    <head>
-        <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"/>
-        <title>Industry Day Demo</title>
-        <!-- <link href="favicon.ico" rel="icon" type="image/x-icon"/> -->
-    </head>
-    <body>
-        <main class="main">
-           <h1>Are You Exercising?</h1>
-           <div class="index-main">
-                <button class="back"><a href="/home">Train With Your Heartbeat</a></button>
-                <button class="back"><a href="/test">Predict Your Status</a></button>
-           </div>
-
-        </main>
-    </body>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Heartbeat Lab</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='js/script.js') }}" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/" aria-label="Heartbeat Lab home"><span class="brand-mark">♥</span> Heartbeat Lab</a><span class="eyebrow">A SMALL EXPERIMENT IN MACHINE LEARNING</span></header>
+  <main>
+    <section class="intro"><div><p class="eyebrow">FROM A PULSE TO A PREDICTION</p><h1>Learn what your<br>heartbeat can tell you.</h1><p>Record your heart rate at rest and while exercising.<br>Train a small model, then put it to the test.</p></div><div class="intro-actions"><button id="demo" class="primary">Try the sample experiment <span aria-hidden="true">↗</span></button><small>Synthetic data · no sensor needed</small></div></section>
+    <div id="message" role="alert" hidden></div>
+    <div id="demo-banner" class="banner" hidden>Sample experiment — these signals are synthetic. Results demonstrate the workflow, not accuracy on people.</div>
+    <section class="panel connection">
+      <div><span class="step">01</span><h2>Connect a signal</h2></div>
+      <div class="connection-controls">
+        <label>Source<select id="source"><option value="ble" selected>Bluetooth armband</option><option value="replay">Recorded replay · no sensor</option><option value="serial">Arduino optical sensor</option></select></label>
+        <label id="serial-control" hidden>Serial port<select id="port"><option value="">Choose a port</option></select></label>
+        <button id="refresh-ports" class="quiet" hidden>Refresh ports</button>
+        <label id="ble-control">Sensor<select id="address"><option value="">Scan to find a sensor</option></select></label>
+        <button id="scan" class="quiet">Scan Bluetooth</button>
+        <button id="connect" class="primary">Connect</button><button id="disconnect" class="quiet" disabled>Disconnect</button>
+      </div>
+    </section>
+    <section class="panel signal-panel">
+      <div class="panel-heading"><div><span id="connection-dot" class="dot"></span><h2>Live signal</h2><span id="connection-state" class="pill">Disconnected</span></div><span id="freshness" class="subtle">Waiting for a source</span></div>
+      <div class="signal-content"><div class="chart-wrap"><canvas id="signal" aria-label="Live optical waveform or Bluetooth heart rate over time" role="img"></canvas><div class="axis-labels"><span id="chart-kind">Optical signal · ADC</span><span>Last 20 seconds</span></div></div><div class="readout"><span class="eyebrow">HEART RATE</span><div><strong id="bpm">—</strong><span> BPM</span></div><p id="quality" role="status">Connect a source to begin.</p><small id="diagnostics">No readings yet</small></div></div>
+    </section>
+    <section class="collection-section">
+      <div class="section-heading"><div><span class="step">02</span><h2>Build your experiment</h2></div><p>Three separate trials per class · about 22 seconds each</p></div>
+      <div class="cards">
+        <article class="panel trial-card"><div class="trial-top"><span class="class-number">A</span><span id="rest-count" class="pill">0 / 3 trials</span></div><h3>Resting</h3><p>Stand comfortably with the armband secured. Let your heart rate settle to its usual resting level before each trial.</p><button id="record-rest" class="record" disabled>Record rest</button></article>
+        <article class="panel trial-card"><div class="trial-top"><span class="class-number exercise">B</span><span id="exercise-count" class="pill">0 / 3 trials</span></div><h3>During exercise</h3><p>Begin your chosen activity and let your heart rate respond. Have a partner start the trial, then keep exercising throughout the recording.</p><button id="record-exercise" class="record" disabled>Record exercise</button></article>
+      </div>
+      <div id="recording-progress" class="panel progress-panel" hidden><div><strong id="recording-label">Recording</strong><span id="recording-time"></span></div><progress id="progress" max="22.1" value="0"></progress><button id="stop" class="quiet">Stop recording</button></div>
+      <details class="recordings"><summary>Recorded trials <span id="trial-total">(0)</span></summary><ul id="trial-list"></ul></details>
+    </section>
+    <section class="panel learning">
+      <div class="panel-heading"><div><span class="step">03</span><h2>Train & compare</h2></div><button id="train" class="primary" disabled>Train models</button></div>
+      <p id="training-hint" class="subtle">Collect three valid trials per class to keep whole trials separate for training, validation, and testing.</p>
+      <div id="model-results" hidden><div class="results-grid"><div><p class="eyebrow">HELD-OUT TEST TRIALS</p><table><thead><tr><th scope="col">Model</th><th scope="col">Balanced accuracy</th></tr></thead><tbody id="metrics"></tbody></table><p class="fine-print">A small personal experiment. This does not establish accuracy on new participants.</p></div><div><p class="eyebrow">NETWORK TRAINING LOSS</p><canvas id="loss" role="img" aria-label="Neural network training loss"></canvas><p id="training-details" class="fine-print"></p></div></div><details><summary>Inspect evaluation</summary><pre id="evaluation"></pre></details></div>
+    </section>
+    <section class="panel prediction-panel"><div><span class="step">04</span><h2>Try a fresh window</h2></div><div class="prediction-content"><div><p id="prediction" class="prediction" role="status">Your model is waiting.</p><p id="prediction-detail" class="subtle">Train a model, then try new resting and exercising intervals.</p></div><label>Compare prediction<select id="algorithm"><option value="mlp">Neural network</option><option value="logistic">Logistic regression</option><option value="threshold">Heart-rate threshold</option></select></label></div><p class="fine-print">Predictions describe similarity to your resting and exercising recordings over the latest 10 seconds. They do not detect the exact instant movement starts or stops. Model scores are not calibrated confidence.</p></section>
+    <details class="setup panel"><summary>Check what happens after exercise</summary>
+      <p>After training, stop exercising and watch the prediction while your heart rate settles. It may still resemble the exercising class. This is a useful check of what a heart-rate model can and cannot distinguish.</p>
+      <p>Keep this recovery interval out of both training classes. Wait for your usual resting heart rate before recording rest again. Recovery is an observation exercise, not a third trained class.</p>
+    </details>
+    <details class="setup panel"><summary>Fit and connect an armband</summary>
+      <p>Fit the sensor snugly against the skin on your upper arm, following its instructions. Choose Bluetooth armband, scan, select your sensor, and connect. An Arduino is not needed.</p>
+      <p>Use the same activity for every exercise trial, such as marching in place or jumping jacks. Begin moving before starting a recording and continue until it finishes. Repeat separate bouts, and allow your heart rate to settle before rest trials.</p>
+      <p>The armband chart shows reported heart rate, not a raw pulse waveform. Recorded replay works without hardware; its optical pulse illustration is synthetic.</p>
+      <p>If you use the older finger sensor, the Arduino source remains available. Its contact and waveform checks can reject movement artifacts; use a fitted wearable for the during-exercise lesson.</p>
+    </details>
+    <footer><div><a id="export" href="/api/export">Download recordings</a><a id="download-model" href="/api/model" hidden>Download model</a><button id="reset" class="text-button">Start a new session</button></div><span>Runs locally · works offline</span></footer>
+  </main>
+</body>
 </html>
-
-<script>
-    async function getRequest(url='') {
-        const response = await fetch(
-            {
-                method: 'GET',
-                cache: 'no-cache'
-            }
-        );
-
-        return response.json();
-    }
-
-    document.addEventListener('DOMContentLoaded', () => {
-        let url = document.location;
-        let route = '/flaskwebgui-keep-server-alive';
-        let interval_request = 10000;
-
-        setInterval(() => {
-            getRequest(url + route)
-                .then(data => console.log(data));
-        }, interval_request);
-    });
-</script>

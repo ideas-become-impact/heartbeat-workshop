@@ -1,217 +1,157 @@
-from flask import Flask, render_template, jsonify, Response, request
-from flaskwebgui import FlaskUI
-import random
-import numpy as np
-from heartbeat import get_heartbeat, run
-from heartbeat.model import predict
-from pprint import pprint
-import serial
+"""Local workshop application; importing this module never opens a device."""
+import asyncio
+from pathlib import Path
 
-# import heartbeat.get_heartbeat
+from flask import Flask, jsonify, render_template, request, send_file
+from werkzeug.exceptions import BadRequest
 
-app: Flask = Flask(__name__, template_folder="template")
-
-ui: FlaskUI = FlaskUI(app=app, server="flask", width=500, height=500)
-
-push_data = True
-
-com_port = "COM6"
-
-ser = serial.Serial(com_port, 115200, timeout=1)
-
-stand_dataset: dict = get_heartbeat.initialize_data_holding_dict()
-
-exercise_dataset: dict = get_heartbeat.initialize_data_holding_dict()
-
-weights = []
-bias = []
+from heartbeat.session import Workshop
+from heartbeat.lesson import require_current_lesson
+from heartbeat.sources import BLESource, DEMO_PATH, ReplaySource, SerialSource, read_recording, serial_ports
 
 
-@app.route("/")
-def index() -> str:
-    """
-    Returns the generated string of the html from index.html
-    """
-    return render_template("index.html")
+def create_app(config=None, workshop=None):
+    app = Flask(__name__, template_folder="template")
+    app.config.from_mapping(STORAGE_DIR=str(Path(app.instance_path) / "recordings"),
+                            REPLAY_PATH=str(DEMO_PATH), REPLAY_SPEED=1.0, MODEL_PATH=None,
+                            MAX_CONTENT_LENGTH=1024 * 1024, TRUSTED_HOSTS=["localhost", "127.0.0.1", "[::1]"])
+    if config:
+        app.config.update(config)
+    station = workshop or Workshop(app.config["STORAGE_DIR"], app.config["MODEL_PATH"])
+    app.extensions["workshop"] = station
 
+    @app.before_request
+    def local_mutations():
+        # A local device controller must not accept cross-origin browser commands.
+        if request.method == "POST":
+            origin = request.headers.get("Origin")
+            if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+                return jsonify(error="Use the workshop page to control the device."), 403
+            if not request.is_json:
+                return jsonify(error="Send a JSON request."), 415
 
-@app.route("/data-route", methods=["POST"])
-def data_route() -> Response:
-    global push_data, ser
-    data = []
-    # new_data = [
-    #     1,
-    #     2,
-    #     3,
-    #     4,
-    #     5,
-    #     6,
-    #     7,
-    #     8,
-    #     9,
-    #     10,
-    # ]  # heartbeat.get_heartbeat.get_heartbeat("COM9")
-    new_data = get_heartbeat.get_latest_heartbeat(ser, 20, 0, 0.005)
+    @app.errorhandler(ValueError)
+    @app.errorhandler(BadRequest)
+    def invalid(exc):
+        return jsonify(error=str(exc)), 400
 
-    times = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
-    if request.method == "POST":
-        added_time = request.get_json()["elapsed_time"]
-        data = [
-            {"x": added_time + times[i], "y": new_data[i]} for i in range(len(times))
-        ]
-
-    return jsonify(data) if push_data else jsonify([])
-
-
-@app.route("/arduino-read-data", methods=["GET"])
-def arduino_read_data() -> Response:
-
-    new_data = get_heartbeat.get_latest_heartbeat(ser)
-
-    return jsonify({"data": new_data})
-
-    # data = [
-    #     {"x": random.randint(0, 100), "y": random.randint(0, 100)},
-    #     {"x": random.randint(0, 100), "y": random.randint(0, 100)},
-    #     {"x": random.randint(0, 100), "y": random.randint(0, 100)},
-    #     {"x": random.randint(0, 100), "y": random.randint(0, 100)},
-    #     {"x": random.randint(0, 100), "y": random.randint(0, 100)},
-    # ]
-    # return jsonify(data) if push_data else jsonify([])
-
-
-@app.route("/rest-button", methods=["POST"])
-def rest_button() -> Response:
-    global ser, stand_dataset
-
-    if request.method == "POST":
-        current_state = request.get_json()["collect"]
-        if current_state:
-            # print("Calling!")
-            stand_dataset = run.rest_button_clicked(ser, stand_dataset)
-            # print("Returning to javascript!")
-            return jsonify({"data": stand_dataset})
-
-    return jsonify([])
-
-
-@app.route("/exercise-button", methods=["POST"])
-def exercise_button() -> Response:
-    global ser, exercise_dataset
-
-    if request.method == "POST":
-        current_state = request.get_json()["collect"]
-        # print(current_state)
-        if current_state:
-            exercise_dataset = run.exercise_button_clicked(ser, exercise_dataset)
-            # pprint(exercise_dataset)
-            return jsonify({"data": exercise_dataset})
-
-    return jsonify([])
-
-
-@app.route("/train", methods=["POST", "GET"])
-def train() -> Response:
-    global stand_dataset, exercise_dataset, weights, bias
-
-    if request.method == "POST":
-        is_available = request.get_json()["is_available"]
-        print(stand_dataset["state"]["filled"])
-        print(exercise_dataset["state"]["filled"])
-        if stand_dataset["state"]["filled"] and exercise_dataset["state"]["filled"]:
-            _, weights, bias = run.collect_and_train(
-                ser, stand_dataset, exercise_dataset
-            )
-
-            return jsonify({"ready": True})
-
-    return jsonify({"ready": False})
-
-
-@app.route("/jumping-data-route", methods=["POST"])
-def jumping_data_route() -> Response:
-    """
-    a"""
-    global push_data, ser
-    data = []
-    # new_data = [
-    #     1,
-    #     2,
-    #     3,
-    #     4,
-    #     5,
-    #     6,
-    #     7,
-    #     8,
-    #     9,
-    #     10,
-    # ]
-    new_data = get_heartbeat.get_latest_heartbeat(ser, 20, 0, 0.005)
-    times = np.linspace(0, 1, len(new_data))
-    if request.method == "POST":
-        added_time = request.get_json()["elapsed_time"]
-        data = [
-            {"x": added_time + times[i], "y": new_data[i]} for i in range(len(times))
-        ]
-
-    return jsonify(data) if push_data else jsonify([])
-
-
-@app.route("/recv-output", methods=["POST"])
-def recv_output() -> Response:
-    """
-    a"""
-
-    global push_data, stand_dataset, exercise_dataset
-    if request.method == "POST":
+    def body():
         data = request.get_json()
-        push_data = data["push_data"]
-        graph = data["graph"]
-        match graph:
-            case 1:
-                stand_dataset = get_heartbeat.initialize_data_holding_dict()
-            case 2:
-                exercise_dataset = get_heartbeat.initialize_data_holding_dict()
+        if not isinstance(data, dict):
+            raise ValueError("Expected a JSON object.")
+        return data
 
-    return jsonify([])
+    @app.get("/")
+    @app.get("/home")
+    @app.get("/test")
+    def home():
+        return render_template("index.html")
 
+    @app.get("/api/state")
+    def state():
+        try:
+            after = int(request.args.get("after", 0))
+        except ValueError:
+            raise ValueError("The chart cursor must be an integer.") from None
+        return jsonify(station.snapshot(max(0, after)))
 
-@app.route("/home")
-def home() -> str:
-    """
-    Returns the generated string of the html from index.html
-    """
+    @app.get("/api/devices")
+    def devices():
+        return jsonify(serial=serial_ports())
 
-    return render_template("home.html")
+    @app.post("/api/scan-bluetooth")
+    def scan_bluetooth():
+        try:
+            from bleak import BleakScanner
+            devices = asyncio.run(BleakScanner.discover(timeout=4))
+            return jsonify(devices=[{"name": d.name or "Unnamed sensor", "address": d.address} for d in devices])
+        except ImportError:
+            raise ValueError("Install the bluetooth extra, then restart the app.") from None
+        except Exception as exc:
+            raise ValueError(f"Bluetooth scan failed: {exc}") from exc
 
+    def connect_replay():
+        path = app.config["REPLAY_PATH"]
+        metadata, _ = read_recording(path)
+        require_current_lesson(metadata)
+        station.connect(lambda: ReplaySource(path, app.config["REPLAY_SPEED"], loop=True),
+                        metadata.get("source_kind", "ppg"), "Recorded replay",
+                        synthetic=bool(metadata.get("synthetic", False)), identity=str(Path(path).resolve()))
 
-@app.route("/test")
-def test() -> str:
-    """
-    Returns the generated string of the html from test.html
-    """
+    @app.post("/api/connect")
+    def connect():
+        data = body()
+        source = data.get("source")
+        if source == "replay":
+            connect_replay()
+        elif source == "serial":
+            port = data.get("port")
+            if not isinstance(port, str) or port not in [p["port"] for p in serial_ports()]:
+                raise ValueError("Select an available serial port and close Arduino Serial Monitor.")
+            station.connect(lambda: SerialSource(port), "ppg", f"Arduino · {port}")
+        elif source == "ble":
+            address = data.get("address")
+            if not isinstance(address, str) or not address.strip() or len(address) > 100:
+                raise ValueError("Scan for and select a Bluetooth heart-rate sensor.")
+            station.connect(lambda: BLESource(address.strip()), "ble", "Bluetooth heart-rate sensor", identity=address.strip())
+        else:
+            raise ValueError("Choose replay, serial, or ble.")
+        return jsonify(ok=True), 202
 
-    return render_template("test.html")
+    @app.post("/api/disconnect")
+    def disconnect():
+        station.disconnect()
+        return jsonify(ok=True)
 
+    @app.post("/api/record")
+    def record():
+        station.start_recording(body().get("label"))
+        return jsonify(ok=True), 202
 
-@app.route("/predict", methods=["POST", "GET"])
-def predict_route() -> Response:
-    global weights, bias
+    @app.post("/api/stop")
+    def stop():
+        station.stop_recording()
+        return jsonify(ok=True)
 
-    if request.method == "POST":
-        # [data, data, data]
-        data = request.get_json()["data"]
-        prediction = predict(data, weights, bias)
-        state = 0 if prediction[0, 0] <= 0.5 else 1
-        return jsonify({"state": state})
+    @app.post("/api/reset")
+    def reset():
+        station.reset()
+        return jsonify(ok=True)
 
-    return jsonify([])
+    @app.post("/api/train")
+    def train():
+        station.train()
+        return jsonify(ok=True), 202
 
+    @app.post("/api/demo")
+    def demo():
+        station.load_demo()
+        # The bundled sample experiment and its replay always refer to the same source.
+        station.connect(lambda: ReplaySource(DEMO_PATH, app.config["REPLAY_SPEED"], loop=True),
+                        "ppg", "Synthetic example", synthetic=True, identity=str(DEMO_PATH.resolve()))
+        station.train()
+        return jsonify(ok=True), 202
 
-if __name__ == "__main__":
-    try:
-        app.run(debug=True, use_reloader=False)
-    finally:
-        ser.close()
-    # ui.run()
-    # hi
+    @app.get("/api/export")
+    def export():
+        with station.lock:
+            if station.log:
+                station.log.flush()
+            path = station.log_path
+            if not path.exists():
+                raise ValueError("Connect a source or load the sample experiment first.")
+            # Snapshot bytes so a download cannot change while acquisition appends.
+            from io import BytesIO
+            return send_file(BytesIO(path.read_bytes()), as_attachment=True,
+                             download_name=f"heartbeat-{station.session_id}.jsonl", mimetype="application/x-ndjson")
+
+    @app.get("/api/model")
+    def model():
+        with station.lock:
+            if not station.model:
+                raise ValueError("Train a model first.")
+            response = jsonify(station.model.to_dict())
+            response.headers["Content-Disposition"] = 'attachment; filename="heartbeat-model.json"'
+            return response
+
+    return app

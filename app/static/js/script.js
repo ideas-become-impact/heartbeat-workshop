@@ -1,287 +1,157 @@
-const graph_1 = document.getElementById("graph_1")
-const graph_2 = document.getElementById("graph_2")
+"use strict";
+const $ = id => document.getElementById(id);
+let cursor = 0, session = null, points = [], current = null, busy = false, modelVersion = null;
 
-const button_1 = document.getElementById("button_1")
-const button_2 = document.getElementById("button_2")
+function message(text) { $("message").textContent = text || ""; $("message").hidden = !text; }
 
-const data_colors = {
-    backgroundColor: "#dfad8a",
-    borderColor: "rgb(255, 0, 0)",
-    borderWidth: 3,
-    pointBorderWidth: 0,
-    pointRadius: 0,
-    pointHoverRadius: 6,
-    tension: 0.4,
+async function request(path, data) {
+  const response = await fetch(path, data === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || `Request failed (${response.status})`);
+  return value;
 }
 
-let start_time = performance.now()
-
-let total_stand_data = []
-let total_exercise_data = []
-
-const options = {
-    maintainAspectRatio: false,
-    responsive: true,
-    animation: {
-        duration: 0
-    },
-    scales: {
-      x: {
-        type: 'linear',
-        min: 0,
-        max: 30
-      },
-      y: {
-        type: 'linear',
-        min: 0,
-        max: 900        
-      }
-    },
-    plugins: {
-        legend: {
-            display: false
-        }
-    }
+async function action(path, data = {}) {
+  if (busy) return;
+  busy = true; message(null);
+  if (current) renderControls(current);
+  try { await request(path, data); await refresh(); }
+  catch (error) { message(error.message); }
+  finally { busy = false; if (current) renderControls(current); }
 }
 
-const charts = {}
-
-const plottable_data1 = {
-    datasets: [{
-        ...data_colors,
-        data: total_stand_data
-    }]
+function draw(id, values, color = "#3f7959") {
+  const canvas = $(id), rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * scale); canvas.height = Math.round(rect.height * scale);
+  const ctx = canvas.getContext("2d"); ctx.scale(scale, scale);
+  const w = rect.width, h = rect.height;
+  ctx.strokeStyle = "#e4e8df"; ctx.lineWidth = 1;
+  for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(0, h * i / 5); ctx.lineTo(w, h * i / 5); ctx.stroke(); }
+  if (values.length < 2) return;
+  const ys = values.map(p => p.y), low = Math.min(...ys), high = Math.max(...ys);
+  const span = Math.max(high - low, id === "loss" ? .01 : 10), start = values[0].x, duration = Math.max(values.at(-1).x - start, .01);
+  ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.beginPath();
+  values.forEach((p, i) => { const x = (p.x - start) / duration * w, y = h - 10 - ((p.y - low) / span) * (h - 20);
+    // Do not draw a misleading bridge across dropped data.
+    if (!i || p.x - values[i - 1].x > (current?.source_kind === "ble" ? 2.5 : .3) && id === "signal") ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
 }
 
-const config1 = {
-    type: 'line',
-    data: plottable_data1,
-    options: options
-};
-
-const chart1 = new Chart(
-    document.getElementById('graph_1_image'),
-    config1,
-);
-
-charts.one = chart1;
-
-const plottable_data2 = {
-    datasets: [{
-        ...data_colors,
-        data: total_exercise_data
-    }]
+function renderControls(s) {
+  const recording = Boolean(s.recording), training = s.state === "training";
+  $("connect").disabled = busy || s.connected || training;
+  $("disconnect").disabled = busy || !s.connected;
+  $("source").disabled = busy || s.connected;
+  $("demo").disabled = busy || s.connected || s.recordings.length > 0 || training;
+  for (const id of ["record-rest", "record-exercise"]) $(id).disabled = busy || recording || training || !s.connected || !s.quality.valid;
+  $("train").disabled = busy || !s.can_train;
+  $("train").textContent = training ? "Training…" : s.model ? "Models trained" : "Train models";
+  $("stop").disabled = busy;
+  $("reset").disabled = busy;
 }
 
-const config2 = {
-    type: 'line',
-    data: plottable_data2,
-    options: options
-};
-
-const chart2 = new Chart(
-    document.getElementById('graph_2_image'),
-    config2
-);
-
-charts.two = chart2;
-
-function update_chart(chart_number) {
-
-    switch (chart_number) {
-        case 1:
-            fetch("/rest-button", {
-                method: "POST",
-                headers: {'Content-Type': 'application/json'}, 
-                body: JSON.stringify({"collect": true})
-            }).then(data => data.json()).then(data => data["data"]).then(new_data => {
-                charts.one.clear()
-                charts.one.update()
-                time = new_data["time"];
-                raw_data = new_data["train"].flat(Infinity);
-                // console.log("made it through the pipeline!");
-                // console.log(time);
-                // console.log(raw_data);
-                let chart_data_format_y = raw_data.map(value => {
-                    return {"y": value}
-                });
-                let chart_data_format_x = time.map(value => {
-                    return {"x": value}
-                });
-
-                // console.log( )
-                // console.log(chart_data_format_x)
-
-                let chart_data_format = []
-                let initial_val = total_stand_data.length > 0
-                if (initial_val) {
-                    let final_obj = total_stand_data[total_stand_data.length - 1];
-                    // console.log(total_stand_data);
-                    let final_time = final_obj.x
-                    arr_and_item = time.indexOf(final_time);
-                    // console.log(arr_and_item);
-                    for (let i =  arr_and_item; i < chart_data_format_x.length; i++) {
-                        chart_data_format.push({...chart_data_format_x[i], ...chart_data_format_y[i]});
-                    }
-                } else {
-                    for (let i = 0; i < chart_data_format_x.length; i++) {
-                        chart_data_format.push({...chart_data_format_x[i], ...chart_data_format_y[i]});
-                    }
-                    total_stand_data = chart_data_format;
-                }
-
-                console.log(chart_data_format)
-
-                // console.log(chart_data_format)
-                                    // console.log(total_stand_data.concat(chart_data_format));
-
-                charts.one.data.datasets[0].data = (initial_val) ? total_stand_data : total_stand_data.concat(chart_data_format);
-                total_stand_data = (initial_val) ? total_stand_data.concat(chart_data_format) : chart_data_format;
-                charts.one.update();
-            });
-            break;
-        case 2:
-            fetch("/exercise-button", {
-                method: "POST",
-                headers: {'Content-Type': 'application/json'}, 
-                body: JSON.stringify({"collect": true})
-            }).then(data => data.json()).then(data => data["data"]).then(new_data => {
-                time = new_data["time"];
-                raw_data = new_data["train"].flat(Infinity);
-                charts.two.clear()
-                charts.two.update()
-                // console.log("made it through the pipeline!");
-                // console.log(time);
-                // console.log(raw_data);
-
-                let chart_data_format_y = raw_data.map(value => {
-                    return {"y": value}
-                });
-                let chart_data_format_x = time.map(value => {
-                    return {"x": value}
-                });
-
-                // print(chart_data_format_y);
-                // console.log(total_stand_data)
-                let chart_data_format = []
-                let initial_val = total_exercise_data.length > 0
-                if (initial_val) {
-                    // console.log(total_exercise_data)
-                    let final_obj = total_exercise_data[total_exercise_data.length - 1];
-                    // console.log(final_obj);
-                    // console.log(total_exercise_data);
-                    let final_time = final_obj.x
-                    arr_and_item = time.indexOf(final_time);
-                    // console.log(arr_and_item);
-                    for (let i =  arr_and_item; i < chart_data_format_x.length; i++) {
-                        chart_data_format.push({...chart_data_format_x[i], ...chart_data_format_y[i]});
-                    }
-                } else {
-                    for (let i = 0; i < chart_data_format_x.length; i++) {
-                        chart_data_format.push({...chart_data_format_x[i], ...chart_data_format_y[i]});
-                    }
-                    total_exercise_data = chart_data_format;
-                }
-                // console.log(total_stand_data.concat(chart_data_format));
-                charts.two.data.datasets[0].data = (initial_val) ? total_exercise_data : total_exercise_data.concat(chart_data_format);
-                total_exercise_data = (initial_val) ? total_exercise_data.concat(chart_data_format) : chart_data_format;
-                charts.two.update();
-            });
-            break;
-    }
+function renderPrediction(s) {
+  const selected = $("algorithm").value;
+  if (!s.model) { $("prediction").textContent = "Your model is waiting."; $("prediction-detail").textContent = "Train a model, then try new resting and exercising intervals."; return; }
+  if (!s.stale && s.prediction_wait_seconds > 0) { $("prediction").textContent = "Collecting a fresh window."; $("prediction-detail").textContent = `${Math.ceil(s.prediction_wait_seconds)} seconds of signal remaining after training`; return; }
+  if (!s.prediction || !s.quality.valid) { $("prediction").textContent = s.stale ? "Waiting for a fresh signal." : "Checking the signal."; $("prediction-detail").textContent = s.quality.reason; return; }
+  const score = s.prediction.scores[selected];
+  $("prediction").textContent = score > .6 ? "Pattern matches exercising." : score < .4 ? "Pattern matches resting." : "Between the two classes.";
+  const scoreText = selected === "threshold" ? "Threshold comparison" : `Exercise score ${score.toFixed(2)}`;
+  $("prediction-detail").textContent = `${scoreText} · ${s.prediction.delta_bpm >= 0 ? "+" : ""}${Math.round(s.prediction.delta_bpm)} BPM from training baseline · latest 10 seconds`;
 }
 
-function turnOnGraph(caller) {
-    id = caller.id;
-
-    on_req = { "push_data": true, "graph": id[id.length - 1] === "1" ? 1 : 2 }
-    fetch("/recv-output", {
-        method: "POST",
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(on_req)
-    });
-    if (id == "button_1") {
-        caller.parentNode.style.flexGrow = 2;
-        caller.parentNode.style.flexShrink = 0;
-
-        graph_2.parentNode.style.flexShrink = 2;
-        graph_2.parentNode.style.flexGrow = 0;
-
-        graph_1.style.display = "flex";
-        graph_2.style.display = "none";
-        
-    } else {
-        caller.parentNode.style.flexGrow = 2;
-        caller.parentNode.style.flexShrink = 0;
-
-        graph_1.parentNode.style.flexShrink = 2;
-        graph_1.parentNode.style.flexGrow = 0;
-
-        graph_1.style.display = "none";
-        graph_2.style.display = "flex";
-    }
-
-    if (graph_1.style.display == "flex") {
-        button_1.style.display = "none";
-        button_2.style.display = "flex";
-        start_time = performance.now() / 1000.0;
-
-        update_chart(1);
-    }
-
-    if (graph_2.style.display == "flex") {
-        button_2.style.display = "none";
-        button_1.style.display = "flex";
-        start_time = performance.now() / 1000.0;
-
-        update_chart(2);
-    }
+function render(s) {
+  if (session !== s.session_id) { session = s.session_id; points = []; cursor = 0; modelVersion = null; $("source").value = "ble"; sourceControls(); }
+  if (s.connected) { $("source").value = s.synthetic || s.source === "Recorded replay" ? "replay" : s.source_kind === "ble" ? "ble" : "serial"; sourceControls(); }
+  if (s.history_gap) points = [];
+  for (const frame of s.frames) {
+    const y = s.source_kind === "ble" ? frame.bpm : frame.raw;
+    if (typeof y === "number" && Number.isFinite(y)) points.push({x: frame.t, y});
+  }
+  if (points.length) points = points.filter(p => p.x >= points.at(-1).x - 20).slice(-1100);
+  cursor = s.cursor; current = s;
+  $("demo-banner").hidden = !s.synthetic;
+  $("connection-state").textContent = s.state;
+  $("connection-dot").classList.toggle("live", s.connected && !s.stale);
+  $("freshness").textContent = s.age_seconds === null ? "Waiting for a source" : s.stale ? "Signal stale" : `${s.source} · live`;
+  $("chart-kind").textContent = s.source_kind === "ble" ? "Heart rate · BPM (no raw waveform)" : "Optical signal · ADC";
+  $("bpm").textContent = s.quality.valid ? Math.round(s.quality.bpm) : "—";
+  $("quality").textContent = s.quality.reason;
+  $("diagnostics").textContent = `${s.dropped_frames} missing · ${s.bad_frames} invalid frames`;
+  $("rest-count").textContent = `${s.counts[0]} / 3 trials`;
+  $("exercise-count").textContent = `${s.counts[1]} / 3 trials`;
+  $("recording-progress").hidden = !s.recording;
+  if (s.recording) {
+    $("progress").value = s.recording.elapsed;
+    $("recording-label").textContent = s.recording.settling ? "Starting trial — keep your current activity…" : s.recording.label === 0 ? "Recording rest" : "Recording exercise";
+    $("recording-time").textContent = `${Math.floor(s.recording.elapsed)} / 22 seconds`;
+  }
+  $("trial-total").textContent = `(${s.recordings.length})`;
+  $("trial-list").replaceChildren(...s.recordings.map(r => {
+    const li = document.createElement("li"); li.textContent = `${r.label === 0 ? "Resting" : "Exercising"}: ${r.windows} accepted windows, ${r.rejected_windows} rejected · ${r.reason}`; return li;
+  }));
+  $("model-results").hidden = !s.model;
+  $("download-model").hidden = !s.model;
+  $("training-hint").textContent = s.model ? s.synthetic ? "Synthetic demonstration. Whole trials were held out; scores here do not measure real-world accuracy." : "Whole trials were held out. Compare the network with the simpler models below." : "Collect three valid trials per class to keep whole trials separate for training, validation, and testing.";
+  if (s.model && modelVersion !== `${session}:${s.model.dataset_version}`) {
+    modelVersion = `${session}:${s.model.dataset_version}`;
+    const names = {threshold: "Heart-rate threshold", logistic: "Logistic regression", mlp: "Neural network"};
+    $("metrics").replaceChildren(...Object.entries(s.model.evaluation.test).map(([name, result]) => {
+      const tr = document.createElement("tr");
+      for (const value of [names[name], `${Math.round(result.balanced_accuracy * 100)}%`]) { const td = document.createElement("td"); td.textContent = value; tr.append(td); }
+      return tr;
+    }));
+    $("training-details").textContent = `${s.model.epochs} epochs · 4 inputs → 8 hidden units → 1 output · CPU`;
+    $("evaluation").textContent = JSON.stringify({scope: s.model.scope, split: s.model.split, quality: s.model.quality, evaluation: s.model.evaluation}, null, 2);
+  }
+  if (!s.model) modelVersion = null;
+  draw("signal", points);
+  if (s.model) draw("loss", s.model.loss.map((y, x) => ({x, y})), "#b76c43");
+  renderControls(s); renderPrediction(s);
+  if (s.error) message(s.error);
 }
 
-function turnOffGraph(caller) {
-    let all_children = caller.parentNode.children;
-    let current_child = -1;
-    for (const child of all_children) {
-        if (child.classList.contains("collection")) {
-            child.style.display = "flex";
-        }
-
-        if (child.classList.contains("graph")) {
-            child.style.display = "none";
-            if (child.id == "graph_1") {
-                current_child = 1;
-                charts.one.config.data.datasets[0].data = [];
-                total_stand_data = []
-                start_time = performance.now() / 1000.0;
-                charts.one.update();
-            } else if (child.id == "graph_2") {
-                current_child = 2;
-                charts.two.config.data.datasets[0].data = [];
-                total_exercise_data = []
-                start_time = performance.now() / 1000.0;
-                charts.two.update();
-            }
-        }
-    }
-
-    off_req = { "push_data": false, "graph": current_child };
-    fetch("/recv-output", {
-        method: "POST",
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(off_req)
-    });
+let refreshPromise = null;
+function refresh() {
+  if (!refreshPromise) refreshPromise = request(`/api/state?after=${cursor}`).then(render).finally(() => { refreshPromise = null; });
+  return refreshPromise;
 }
 
-setInterval(() => {
-    if (performance.now() / 1000.0 - start_time < 30) {
-        if (graph_1.style.display == "flex" && graph_2.style.display != "flex") {
-            update_chart(1);
-        } else if (graph_1.style.display != "flex" && graph_2.style.display == "flex") {
-            update_chart(2);
-        } else if (graph_1.style.display != "flex" && graph_2.style.display != "flex") {
-            //
-        } else {
-            //
-        }
-    }
-}, 100);
+async function poll() {
+  try { await refresh(); } catch (error) { message(`Connection to the app lost: ${error.message}`); }
+  setTimeout(poll, 250);
+}
+
+async function ports() {
+  try { const data = await request("/api/devices"); $("port").replaceChildren(...data.serial.map(p => new Option(`${p.port} — ${p.description}`, p.port))); }
+  catch (error) { message(error.message); }
+}
+
+function sourceControls() {
+  const serial = $("source").value === "serial", ble = $("source").value === "ble";
+  for (const id of ["serial-control", "refresh-ports"]) $(id).hidden = !serial;
+  for (const id of ["ble-control", "scan"]) $(id).hidden = !ble;
+}
+$("source").addEventListener("change", () => { sourceControls(); if ($("source").value === "serial") ports(); });
+$("connect").addEventListener("click", () => action("/api/connect", {source: $("source").value, port: $("port").value, address: $("address").value}));
+$("disconnect").addEventListener("click", () => action("/api/disconnect"));
+$("record-rest").addEventListener("click", () => action("/api/record", {label: 0}));
+$("record-exercise").addEventListener("click", () => action("/api/record", {label: 1}));
+$("stop").addEventListener("click", () => action("/api/stop"));
+$("train").addEventListener("click", () => action("/api/train"));
+$("demo").addEventListener("click", () => action("/api/demo"));
+$("reset").addEventListener("click", () => action("/api/reset"));
+$("refresh-ports").addEventListener("click", ports);
+$("algorithm").addEventListener("change", () => { if (current) renderPrediction(current); });
+$("scan").addEventListener("click", async () => {
+  $("scan").disabled = true; $("scan").textContent = "Scanning…"; message(null);
+  try { const data = await request("/api/scan-bluetooth", {}); $("address").replaceChildren(...data.devices.map(d => new Option(`${d.name} · ${d.address}`, d.address))); if (!data.devices.length) message("No Bluetooth sensors found. Wear or turn on the sensor and try again."); }
+  catch (error) { message(error.message); }
+  finally { $("scan").disabled = false; $("scan").textContent = "Scan Bluetooth"; }
+});
+window.addEventListener("resize", () => { draw("signal", points); if (current?.model) draw("loss", current.model.loss.map((y, x) => ({x, y})), "#b76c43"); });
+poll();
