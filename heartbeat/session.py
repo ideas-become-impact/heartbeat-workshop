@@ -13,6 +13,8 @@ from .lesson import CLASS_LABELS, TASK_ID, require_current_lesson
 from .model import ModelBundle, fit_experiment
 from .sources import BadFrame, DEMO_PATH, read_recording
 
+REST_BREAK_SECONDS = 30
+
 
 class Workshop:
     def __init__(self, storage, model_path=None):
@@ -38,6 +40,7 @@ class Workshop:
         self.frames = deque(maxlen=2000)
         self.records = []
         self.active = None
+        self.rest_until = None
         self.model = None
         self.kind = None
         self.source_name = None
@@ -196,11 +199,14 @@ class Workshop:
         with self.lock:
             if self.active or self.training:
                 raise ValueError("Finish the current recording or training job first.")
+            if self.rest_until is not None and time.monotonic() < self.rest_until:
+                raise ValueError("Finish the 30-second rest break before recording another trial.")
             if (self.state in ("disconnected", "connecting") or not self.last_arrival
                     or time.monotonic() - self.last_arrival >= 2 or not self.quality["valid"]):
                 raise ValueError("Wait for a fresh, steady signal before recording.")
             self.version += 1
             self.model, self.prediction = None, None
+            self.rest_until = None
             self.active = {"id": uuid4().hex[:12], "label": label, "start": None, "frames": []}
 
     def _finish_recording(self, reason=None):
@@ -213,6 +219,8 @@ class Workshop:
                              "reason": reason or ("Saved" if features else "No complete, good-quality window; try again")})
         self._event({"type": "recording", **self.records[-1]})
         self.active = None
+        if record["label"] == 1:
+            self.rest_until = time.monotonic() + REST_BREAK_SECONDS
         if self.log:
             self.log.flush()
 
@@ -298,7 +306,8 @@ class Workshop:
 
     def snapshot(self, after=0):
         with self.lock:
-            age = None if self.last_arrival is None else time.monotonic() - self.last_arrival
+            now = time.monotonic()
+            age = None if self.last_arrival is None else now - self.last_arrival
             stale = age is None or age >= 2 or self.state == "disconnected"
             active = None
             if self.active:
@@ -317,6 +326,8 @@ class Workshop:
                     "quality": {**self.quality, "valid": self.quality["valid"] and not stale,
                                 "reason": "Waiting for fresh readings" if stale else self.quality["reason"]},
                     "recording": active, "counts": counts,
+                    "rest_break": None if self.rest_until is None else {
+                        "remaining_seconds": max(0, self.rest_until - now), "duration": REST_BREAK_SECONDS},
                     "recordings": [{k: v for k, v in r.items() if k != "features"} | {"windows": len(r["features"])} for r in self.records],
                     "can_train": min(counts) >= 3 and not active and not self.training,
                     "model": self.model.metadata if self.model else None,

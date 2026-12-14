@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Heartbeat Lab</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='js/pulse.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/script.js') }}" defer></script>
 </head>
 <body>
@@ -26,13 +27,30 @@
     </section>
     <section class="panel signal-panel">
       <div class="panel-heading"><div><span id="connection-dot" class="dot"></span><h2>Live signal</h2><span id="connection-state" class="pill">Disconnected</span></div><span id="freshness" class="subtle">Waiting for a source</span></div>
-      <div class="signal-content"><div class="chart-wrap"><canvas id="signal" aria-label="Live optical waveform or Bluetooth heart rate over time" role="img"></canvas><div class="axis-labels"><span id="chart-kind">Optical signal · ADC</span><span>Last 20 seconds</span></div></div><div class="readout"><span class="eyebrow">HEART RATE</span><div><strong id="bpm">—</strong><span> BPM</span></div><p id="quality" role="status">Connect a source to begin.</p><small id="diagnostics">No readings yet</small></div></div>
+      <div class="signal-content">
+        <div class="chart-wrap">
+          <div id="pulse-view" class="pulse-view">
+            <div class="pulse-heading"><span><span id="pulse-heart" aria-hidden="true">♥</span> Heartbeat rhythm</span><span id="pulse-timing">Waiting for a fresh BPM</span></div>
+            <canvas id="pulse" role="img" aria-label="Heartbeat illustration waiting for a fresh BPM" aria-describedby="pulse-note"></canvas>
+            <p id="pulse-note">Illustration timed from BPM · actual beat timing and pulse shape are not measured.</p>
+          </div>
+          <canvas id="signal" aria-label="Live optical waveform or Bluetooth heart rate over time" role="img"></canvas>
+          <div class="axis-labels"><span id="chart-kind">Measured heart rate · BPM</span><span>Last 20 seconds</span></div>
+        </div>
+        <div class="readout"><span class="eyebrow">HEART RATE</span><div><strong id="bpm">—</strong><span> BPM</span></div><p id="quality" role="status">Connect a source to begin.</p><small id="diagnostics">No readings yet</small></div>
+      </div>
     </section>
     <section class="collection-section">
-      <div class="section-heading"><div><span class="step">02</span><h2>Build your experiment</h2></div><p>Three separate trials per class · about 22 seconds each</p></div>
+      <div class="section-heading"><div><span class="step">02</span><h2>Build your experiment</h2></div><p>Three trials per class · about 22 seconds each<br>Rest 30 seconds between exercise trials</p></div>
+      <div id="rest-break" class="panel rest-break" hidden>
+        <div class="rest-break-heading"><strong id="rest-break-title" role="status">Stop exercising. Time to rest.</strong><span id="rest-break-time" role="timer" aria-label="Rest time remaining">0:30</span></div>
+        <p id="rest-break-instruction">Rest comfortably for 30 seconds. Recording is paused during this break. Take longer if you need.</p>
+        <progress id="rest-break-progress" max="30" value="0" aria-label="Rest break progress"></progress>
+        <p class="fine-print">This break is recovery time. Before recording a resting trial, wait until your heart rate returns to its usual resting level.</p>
+      </div>
       <div class="cards">
         <article class="panel trial-card"><div class="trial-top"><span class="class-number">A</span><span id="rest-count" class="pill">0 / 3 trials</span></div><h3>Resting</h3><p>Stand comfortably with the armband secured. Let your heart rate settle to its usual resting level before each trial.</p><button id="record-rest" class="record" disabled>Record rest</button></article>
-        <article class="panel trial-card"><div class="trial-top"><span class="class-number exercise">B</span><span id="exercise-count" class="pill">0 / 3 trials</span></div><h3>During exercise</h3><p>Begin your chosen activity and let your heart rate respond. Have a partner start the trial, then keep exercising throughout the recording.</p><button id="record-exercise" class="record" disabled>Record exercise</button></article>
+        <article class="panel trial-card"><div class="trial-top"><span class="class-number exercise">B</span><span id="exercise-count" class="pill">0 / 3 trials</span></div><h3>During exercise</h3><p>Begin your chosen activity and let your heart rate respond. Have a partner start the trial, then keep exercising throughout the recording. Rest for 30 seconds afterward; follow the countdown before your next trial.</p><button id="record-exercise" class="record" disabled>Record exercise</button></article>
       </div>
       <div id="recording-progress" class="panel progress-panel" hidden><div><strong id="recording-label">Recording</strong><span id="recording-time"></span></div><progress id="progress" max="22.1" value="0"></progress><button id="stop" class="quiet">Stop recording</button></div>
       <details class="recordings"><summary>Recorded trials <span id="trial-total">(0)</span></summary><ul id="trial-list"></ul></details>
@@ -49,7 +67,7 @@
     </details>
     <details class="setup panel"><summary>Fit and connect an armband</summary>
       <p>Fit the sensor snugly against the skin on your upper arm, following its instructions. Choose Bluetooth armband, scan, select your sensor, and connect. An Arduino is not needed.</p>
-      <p>Use the same activity for every exercise trial, such as marching in place or jumping jacks. Begin moving before starting a recording and continue until it finishes. Repeat separate bouts, and allow your heart rate to settle before rest trials.</p>
+      <p>Use the same activity for every exercise trial, such as marching in place or jumping jacks. Begin moving before starting a recording and continue until it finishes. Follow the 30-second rest countdown between exercise trials, taking longer if needed. Allow your heart rate to return to its resting level before recording rest trials.</p>
       <p>The armband chart shows reported heart rate, not a raw pulse waveform. Recorded replay works without hardware; its optical pulse illustration is synthetic.</p>
       <p>If you use the older finger sensor, the Arduino source remains available. Its contact and waveform checks can reject movement artifacts; use a fitted wearable for the during-exercise lesson.</p>
     </details>

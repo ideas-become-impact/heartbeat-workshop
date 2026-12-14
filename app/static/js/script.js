@@ -1,6 +1,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 let cursor = 0, session = null, points = [], current = null, busy = false, modelVersion = null;
+const pulse = new PulseIllustration();
 
 function message(text) { $("message").textContent = text || ""; $("message").hidden = !text; }
 
@@ -41,16 +42,34 @@ function draw(id, values, color = "#3f7959") {
 }
 
 function renderControls(s) {
-  const recording = Boolean(s.recording), training = s.state === "training";
+  const recording = Boolean(s.recording), training = s.state === "training", resting = s.rest_break?.remaining_seconds > 0;
   $("connect").disabled = busy || s.connected || training;
   $("disconnect").disabled = busy || !s.connected;
   $("source").disabled = busy || s.connected;
   $("demo").disabled = busy || s.connected || s.recordings.length > 0 || training;
-  for (const id of ["record-rest", "record-exercise"]) $(id).disabled = busy || recording || training || !s.connected || !s.quality.valid;
+  for (const id of ["record-rest", "record-exercise"]) $(id).disabled = busy || recording || resting || training || !s.connected || !s.quality.valid;
   $("train").disabled = busy || !s.can_train;
   $("train").textContent = training ? "Training…" : s.model ? "Models trained" : "Train models";
   $("stop").disabled = busy;
   $("reset").disabled = busy;
+}
+
+function renderRestBreak(s) {
+  const rest = s.rest_break;
+  $("rest-break").hidden = !rest;
+  if (!rest) return;
+  const seconds = Math.ceil(rest.remaining_seconds), resting = seconds > 0;
+  const title = resting ? "Stop exercising. Time to rest." : "Rest break complete";
+  if ($("rest-break-title").textContent !== title) $("rest-break-title").textContent = title;
+  $("rest-break").classList.toggle("complete", !resting);
+  $("rest-break-time").textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  $("rest-break-progress").max = rest.duration;
+  $("rest-break-progress").value = rest.duration - rest.remaining_seconds;
+  $("rest-break-instruction").textContent = resting
+    ? "Rest comfortably for 30 seconds. Recording is paused during this break. Take longer if you need."
+    : s.can_train || s.model
+      ? "You have enough trials to train your models. You can also take more time to rest or collect another trial."
+      : "When you're ready, begin the same exercise again. Let your heart rate respond, then have your partner click Record exercise. Keep moving until the trial ends.";
 }
 
 function renderPrediction(s) {
@@ -65,7 +84,7 @@ function renderPrediction(s) {
 }
 
 function render(s) {
-  if (session !== s.session_id) { session = s.session_id; points = []; cursor = 0; modelVersion = null; $("source").value = "ble"; sourceControls(); }
+  if (session !== s.session_id) { session = s.session_id; points = []; cursor = 0; modelVersion = null; pulse.reset(); $("source").value = "ble"; sourceControls(); }
   if (s.connected) { $("source").value = s.synthetic || s.source === "Recorded replay" ? "replay" : s.source_kind === "ble" ? "ble" : "serial"; sourceControls(); }
   if (s.history_gap) points = [];
   for (const frame of s.frames) {
@@ -78,8 +97,12 @@ function render(s) {
   $("connection-state").textContent = s.state;
   $("connection-dot").classList.toggle("live", s.connected && !s.stale);
   $("freshness").textContent = s.age_seconds === null ? "Waiting for a source" : s.stale ? "Signal stale" : `${s.source} · live`;
-  $("chart-kind").textContent = s.source_kind === "ble" ? "Heart rate · BPM (no raw waveform)" : "Optical signal · ADC";
+  const bluetooth = s.source_kind === "ble" || (!s.source_kind && $("source").value === "ble");
+  $("pulse-view").hidden = !bluetooth;
+  $("signal").classList.toggle("rate-trend", bluetooth);
+  $("chart-kind").textContent = bluetooth ? "Measured heart rate · BPM" : "Optical signal · ADC";
   $("bpm").textContent = s.quality.valid ? Math.round(s.quality.bpm) : "—";
+  pulse.setBpm(bluetooth && s.connected && !s.stale && s.quality.valid ? Math.round(s.quality.bpm) : null, s.age_seconds);
   $("quality").textContent = s.quality.reason;
   $("diagnostics").textContent = `${s.dropped_frames} missing · ${s.bad_frames} invalid frames`;
   $("rest-count").textContent = `${s.counts[0]} / 3 trials`;
@@ -111,7 +134,7 @@ function render(s) {
   if (!s.model) modelVersion = null;
   draw("signal", points);
   if (s.model) draw("loss", s.model.loss.map((y, x) => ({x, y})), "#b76c43");
-  renderControls(s); renderPrediction(s);
+  renderControls(s); renderPrediction(s); renderRestBreak(s);
   if (s.error) message(s.error);
 }
 
@@ -122,7 +145,7 @@ function refresh() {
 }
 
 async function poll() {
-  try { await refresh(); } catch (error) { message(`Connection to the app lost: ${error.message}`); }
+  try { await refresh(); } catch (error) { pulse.reset(); message(`Connection to the app lost: ${error.message}`); }
   setTimeout(poll, 250);
 }
 

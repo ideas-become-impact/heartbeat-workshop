@@ -64,7 +64,78 @@ def test_recording_counts_complete_windows_without_aliasing(tmp_path):
         assert len(station.records) == 1
         assert len(station.records[0]["features"]) == 2
         assert station.records[0]["samples"] > 1000
+        assert station.snapshot()["rest_break"] is None
         assert len({id(f) for f in station.frames}) == len(station.frames)
+    finally:
+        station.close()
+
+
+@pytest.mark.parametrize("end_early", [False, True])
+def test_exercise_break_uses_elapsed_time_and_keeps_recovery_unlabelled(tmp_path, monkeypatch, end_early):
+    clock = [1000.0]
+    monkeypatch.setattr("heartbeat.session.time.monotonic", lambda: clock[0])
+    station = Workshop(tmp_path)
+    station.kind, station.state = "ppg", "ready"
+    events = []
+    monkeypatch.setattr(station, "_event", events.append)
+    _, rows = read_recording(DEMO_PATH)
+    try:
+        for frame, _ in rows[:510]:
+            station._ingest(frame)
+        station.start_recording(1)
+        end = 610 if end_early else 1616
+        for frame, _ in rows[510:end]:
+            station._ingest(frame)
+        if end_early:
+            station.stop_recording()
+        assert station.active is None
+        assert station.snapshot()["rest_break"] == {"remaining_seconds": 30, "duration": 30}
+
+        clock[0] += 15
+        station._ingest(rows[end][0])
+        assert events[-1]["type"] == "frame"
+        assert events[-1]["label"] is None and events[-1]["recording_id"] is None
+        assert not events[-1]["eligible"]
+        # Repeated stops and state requests must not restart or shorten the break.
+        station.stop_recording()
+        for _ in range(2):
+            assert station.snapshot()["rest_break"]["remaining_seconds"] == 15
+        for label in (0, 1):
+            with pytest.raises(ValueError, match="30-second rest break"):
+                station.start_recording(label)
+
+        clock[0] += 14.9
+        station._ingest(rows[end + 1][0])
+        assert station.snapshot()["rest_break"]["remaining_seconds"] == pytest.approx(.1)
+        with pytest.raises(ValueError, match="30-second rest break"):
+            station.start_recording(1)
+        clock[0] += .1
+        assert station.snapshot()["rest_break"]["remaining_seconds"] == 0
+        assert station.active is None  # The next trial always starts explicitly.
+        station.start_recording(1)
+        assert station.active["label"] == 1
+        assert station.snapshot()["rest_break"] is None
+        station.stop_recording()
+        station.reset()
+        assert station.snapshot()["rest_break"] is None
+    finally:
+        station.close()
+
+
+def test_disconnect_and_reconnect_preserve_exercise_break(tmp_path):
+    station = Workshop(tmp_path)
+    try:
+        station.connect(lambda: ReplaySource(DEMO_PATH, speed=20), "ppg", "test", True)
+        wait_for(lambda: station.quality["valid"])
+        station.start_recording(1)
+        station.disconnect()
+        remaining = station.snapshot()["rest_break"]["remaining_seconds"]
+        assert 29 < remaining <= 30
+        station.connect(lambda: ReplaySource(DEMO_PATH, speed=20), "ppg", "test", True)
+        wait_for(lambda: station.quality["valid"])
+        assert 0 < station.snapshot()["rest_break"]["remaining_seconds"] <= remaining
+        with pytest.raises(ValueError, match="30-second rest break"):
+            station.start_recording(1)
     finally:
         station.close()
 
