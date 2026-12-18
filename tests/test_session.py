@@ -185,3 +185,39 @@ def test_stale_signal_cannot_predict_and_source_errors_close(tmp_path):
             station.start_recording(0)
     finally:
         station.close()
+
+
+@pytest.mark.parametrize("bluetooth, limit", [(True, 30), (False, 5)])
+@pytest.mark.parametrize("with_frame", [False, True])
+def test_idle_timeout(tmp_path, monkeypatch, bluetooth, limit, with_frame):
+    from types import SimpleNamespace
+    from heartbeat.sources import BLESource
+
+    clock = SimpleNamespace(now=100)
+    clock.monotonic = lambda: clock.now
+    monkeypatch.setattr("heartbeat.session.time", clock)
+
+    class Source:
+        speed = 1
+        if bluetooth:
+            idle_timeout = BLESource.idle_timeout
+
+        def read(self, timeout):
+            clock.now += 1
+            if with_frame and clock.now == 101:
+                return Frame(1, 0, None, 70)
+            if clock.now > 101 + limit:
+                raise AssertionError("Idle timeout missed")
+
+        def close(self):
+            pass
+
+    station = Workshop(tmp_path)
+    try:
+        station.connect(Source, "ble" if bluetooth else "ppg", "test")
+        station.worker.join(timeout=2)
+        assert station.state == "disconnected"
+        assert clock.now == 100 + int(with_frame) + limit
+        assert f"No readings for {limit} seconds" in station.error
+    finally:
+        station.close()

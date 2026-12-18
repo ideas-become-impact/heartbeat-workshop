@@ -11,7 +11,7 @@ from uuid import uuid4
 from .features import extract, recording_features
 from .lesson import CLASS_LABELS, TASK_ID, require_current_lesson
 from .model import ModelBundle, fit_experiment
-from .sources import BadFrame, DEMO_PATH, read_recording
+from .sources import BLESource, BadFrame, DEMO_PATH, read_recording
 
 REST_BREAK_SECONDS = 30
 
@@ -103,6 +103,7 @@ class Workshop:
                 offset = self.last_t + .02
             origin, host_origin, previous = None, None, None
             last_received = time.monotonic()
+            idle_timeout = getattr(source, "idle_timeout", 5)
             invalid_streak = 0
             while not stop.is_set():
                 try:
@@ -117,8 +118,8 @@ class Workshop:
                     continue
                 now = time.monotonic()
                 if frame is None:
-                    if now - last_received > 5:
-                        raise TimeoutError("No readings for five seconds. Check the device and reconnect.")
+                    if now - last_received >= idle_timeout:
+                        raise TimeoutError(f"No readings for {idle_timeout} seconds. Check the device and reconnect.")
                     continue
                 last_received, invalid_streak = now, 0
                 if origin is None:
@@ -232,7 +233,7 @@ class Workshop:
         with self.control_lock:
             self.stop_event.set()
             if self.worker:
-                self.worker.join(timeout=11)
+                self.worker.join(timeout=BLESource.connect_timeout + 3 if self.kind == "ble" else 11)
                 if self.worker.is_alive():
                     raise ValueError("The connection is still closing. Try again shortly.")
 

@@ -104,6 +104,7 @@ def test_ble_adapter_connect_notify_and_close(monkeypatch):
         is_connected = False
         def __init__(self, address, timeout):
             assert address == "test-sensor"
+            assert timeout == 30
         async def connect(self):
             self.is_connected = True
         async def start_notify(self, characteristic, callback):
