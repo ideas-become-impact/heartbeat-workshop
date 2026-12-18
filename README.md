@@ -4,6 +4,8 @@ A local workshop for collecting a pulse signal, comparing a small neural network
 
 **Run it**
 
+For a Bluetooth armband on Windows or WSL2, follow the [Windows Bluetooth runbook](docs/BLUETOOTH_RUNBOOK.md).
+
 Use Python 3.12 or later. From this directory:
 
 ```bash
@@ -65,7 +67,7 @@ The standard stream supplies BPM and optional intervals, not a pulse waveform. T
 
 `source → acquisition worker → timestamped log + bounded live buffer → quality checks → ten-second features → classifier → browser`
 
-Only one worker owns a device. Browser requests read snapshots and issue explicit commands; they cannot drain the device stream. Read deadlines, invalid-frame counts, sequence-gap counts, stale status, and reconnect controls expose failures. Two seconds without fresh updates suppresses prediction; five seconds without valid readings closes an idle stream. Reconnect preserves finished trials and starts a fresh live buffer. A new session clears the active experiment while preserving earlier log files.
+Only one worker owns a device. Browser requests read snapshots and issue explicit commands; they cannot drain the device stream. Read deadlines, invalid-frame counts, sequence-gap counts, stale status, and reconnect controls expose failures. Two seconds without fresh updates suppresses prediction. Live Bluetooth allows 30 seconds for connection and notification setup, then waits up to 30 seconds for the first reading and between readings. Serial and replay streams retain a five-second idle timeout. Reconnect preserves finished trials and starts a fresh live buffer. A new session clears the active experiment while preserving earlier log files.
 
 The feature vector is median BPM, recent BPM trend, BPM coefficient of variation, and BPM range. Optical beats are estimated from the waveform after conservative quality checks for clipping, flat signal, gaps, and unstable intervals. These checks are heuristics, not a validated motion-artifact detector. Filters can reject real variation as well as noise. These short-window features are not clinical HRV measurements.
 

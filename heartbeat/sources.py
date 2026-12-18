@@ -195,6 +195,8 @@ def decode_heart_rate(payload):
 
 
 class BLESource:
+    connect_timeout = 30
+    idle_timeout = 30
     kind, speed = "ble", 1.0
 
     def __init__(self, address):
@@ -204,7 +206,7 @@ class BLESource:
             raise RuntimeError("Install the bluetooth extra to use a BLE sensor.") from exc
         self.loop = asyncio.new_event_loop()
         self.queue = asyncio.Queue(maxsize=100)
-        self.client = BleakClient(address, timeout=5)
+        self.client = BleakClient(address, timeout=self.connect_timeout)
         self.sequence, self.started = 0, time.monotonic()
 
         def notification(_, payload):
@@ -223,7 +225,7 @@ class BLESource:
             await self.client.start_notify(HR_CHARACTERISTIC, notification)
 
         try:
-            self.loop.run_until_complete(asyncio.wait_for(connect(), timeout=8))
+            self.loop.run_until_complete(asyncio.wait_for(connect(), timeout=self.connect_timeout))
         except Exception:
             self.close()
             raise
